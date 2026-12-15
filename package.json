@@ -1,0 +1,1 @@
+{"dependencies":{"ws":"^8.17.0"},"description":"凱的娛樂空間 - 多人即時對戰牌局網站（虛擬籌碼）","engines":{"node":">=18"},"main":"server.js","name":"kai-entertainment-web","scripts":{"start":"node server.js"},"version":"1.0.0"}
