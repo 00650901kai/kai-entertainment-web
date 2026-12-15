@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>凱的娛樂空間</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#0b3d2e;color:#fff}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+h1{text-align:center;margin:8px 0 2px;font-size:28px}.sub{text-align:center;opacity:.85;margin-bottom:16px}
+.card{background:rgba(255,255,255,.1);border-radius:16px;padding:16px;margin-bottom:14px}
+input{width:100%;padding:12px;border-radius:10px;border:none;font-size:17px;margin:6px 0}
+button{background:#f5c542;color:#222;border:none;border-radius:12px;padding:12px 16px;font-size:17px;font-weight:700;margin:4px;cursor:pointer}
+button.sec{background:#fff}button:disabled{opacity:.45}
+.games{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.games button{background:rgba(255,255,255,.16);color:#fff;font-weight:600;padding:12px 4px}
+.games button.on{background:#f5c542;color:#222}
+.player{display:flex;justify-content:space-between;padding:8px 10px;background:rgba(0,0,0,.25);border-radius:10px;margin:6px 0}
+.player.turn{outline:3px solid #f5c542}
+.hand{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.pc{background:#fff;color:#111;border-radius:8px;width:52px;height:72px;display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;cursor:pointer;border:3px solid transparent}
+.pc.red{color:#c0392b}.pc.sel{border-color:#f5c542;transform:translateY(-8px)}
+.pc.back{background:#7a1f1f;color:#fff;cursor:default}
+.pc.small{width:40px;height:56px;font-size:15px}
+.pc.playable{box-shadow:0 0 0 3px #7CFC9A}
+.log{font-size:14px;opacity:.9;line-height:1.6}
+.msg{font-size:18px;font-weight:700;text-align:center;margin:10px 0}
+.code{font-size:34px;letter-spacing:6px;text-align:center;font-weight:800;color:#f5c542}
+.err{color:#ffb3b3;text-align:center;min-height:22px}
+.small{font-size:13px;opacity:.85;line-height:1.6}
+.rowlabel{font-weight:700;margin-top:8px}
+.board{font-size:17px;line-height:1.8}
+.result{background:rgba(0,0,0,.25);border-radius:10px;padding:10px;margin:8px 0;line-height:1.7}
+</style></head><body><div class="wrap">
+<h1>🎴 凱的娛樂空間</h1><div class="sub">朋友即時對戰・虛擬籌碼・不涉真錢</div>
+<div id="lobby" class="card">
+  <label>你的暱稱</label><input id="name" placeholder="例如：阿凱" maxlength="12">
+  <div class="games" id="games"></div>
+  <p class="small" id="ruleText"></p>
+  <button id="create" style="width:100%">建立房間</button>
+  <hr style="opacity:.3">
+  <label>加入朋友的房間（輸入4位房號）</label><input id="code" inputmode="numeric" placeholder="例如：1234" maxlength="4">
+  <button id="join" class="sec" style="width:100%">加入房間</button>
+  <div class="err" id="err"></div>
+  <p class="small">九款皆為真多人即時對戰：21點、10點半、大老二、德州撲克、排7、十三支、妞妞、四支刀、梭哈。建房後把4位房號傳給朋友，同一房間即可開打。</p>
+</div>
+<div id="room" style="display:none">
+  <div class="card"><div>房號（傳給朋友）</div><div class="code" id="roomCode"></div>
+  <div id="players"></div>
+  <div class="games" id="roomGames"></div>
+  <p class="small" id="roomRule"></p>
+  <button id="start" style="width:100%">開始遊戲（房主）</button></div>
+  <div class="card" id="table" style="display:none">
+    <div class="msg" id="message"></div>
+    <div id="community"></div><div id="dealer"></div><div id="extra"></div><div id="others"></div>
+    <div id="myHandLabel">我的手牌</div><div class="hand" id="myHand"></div>
+    <div id="actions"></div>
+    <div id="results"></div>
+  </div>
+  <div class="card"><b>牌局紀錄</b><div class="log" id="log"></div></div>
+</div>
+</div>
+<script>
+const GAMES=[
+ ['blackjack','21點','1–6人・每人下注100，輪流要牌/停牌比莊家，接近21點獲勝。'],
+ ['tenhalf','10點半','1–6人・每人下注100，J/Q/K算半點，接近10點半贏莊家。'],
+ ['big2','大老二','2–4人・每人13張，單張/對子/三條/五張牌型壓過上家，先出完獲勝。點選要出的牌。'],
+ ['texas','德州撲克','2–6人・大小盲10/20，四輪下注（過牌/跟注/加注/棄牌），攤牌判牌型分底池。'],
+ ['seven','排7','2–4人・整副牌發完，♠7先出，依花色序列兩端接龍；有牌必須出，無牌可出時蓋一張。先打完手牌獲勝，輸家賠100＋剩牌/蓋牌每張20。綠框是可出的牌，點選一張再按出牌/蓋牌。'],
+ ['thirteen','十三支','2–4人・每人13張分前3/中5/後5墩（不可倒水），已自動理牌，點兩張牌可互換調整；開牌逐墩比牌，每墩1分、打槍額外3分、每分10籌碼。'],
+ ['niuniu','妞妞','2–6人・每人5張，第一位玩家坐莊、底注50。A=1點、10/J/Q/K=10點，三張湊10的倍數、另兩張為妞數；妞7–9兩倍、妞妞三倍、五花牛/炸彈牛五倍。'],
+ ['sic','四支刀','2–6人・每人4張分前2/後2墩（前墩不可大於後墩），已自動分墩，點兩張可互換。對子大於點數；A=1、2–9照面、10=0、J/Q/K半點。逐墩比牌，每墩1分、通殺額外1分、每分20。'],
+ ['showhand','梭哈','2–6人・底注20，1張暗牌+4張明牌逐張發，每發一張下注一輪（過牌/跟注/加注/棄牌/梭哈），最後攤牌判五張牌型分底池。'],
+];
+let gameType='blackjack', ws=null, myId=null, state=null, selected=new Set();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rankName=r=>({1:'A',11:'J',12:'Q',13:'K',14:'A'}[r]||r);
+function renderGames(el,onPick,current){
+  el.innerHTML='';
+  GAMES.forEach(([k,label])=>{
+    const b=document.createElement('button');b.textContent=label;
+    if(k===current)b.className='on';
+    b.onclick=()=>onPick(k);
+    el.appendChild(b);
+  });
+  const rule=(GAMES.find(g=>g[0]===current)||[])[2]||'';
+  if(el.id==='games')$('ruleText').textContent=rule;
+  if(el.id==='roomGames')$('roomRule').textContent=rule;
+}
+function pickLobby(k){gameType=k;renderGames($('games'),pickLobby,gameType);}
+renderGames($('games'),pickLobby,gameType);
+function connect(cb){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+  ws.onopen=cb;
+  ws.onmessage=e=>{
+    const m=JSON.parse(e.data);
+    if(m.type==='joined'){myId=m.playerId;$('lobby').style.display='none';$('room').style.display='block';}
+    if(m.type==='error'){$('err').textContent=m.message;alert(m.message);}
+    if(m.type==='state'){state=m.state;render();}
+  };
+  ws.onclose=()=>{ $('err').textContent='連線中斷，請重新整理'; };
+}
+$('create').onclick=()=>connect(()=>ws.send(JSON.stringify({type:'create',name:$('name').value||'玩家',gameType})));
+$('join').onclick=()=>connect(()=>ws.send(JSON.stringify({type:'join',name:$('name').value||'玩家',code:$('code').value})));
+$('start').onclick=()=>{selected.clear();ws.send(JSON.stringify({type:'action',action:'start'}));};
+function act(action,extra){ ws.send(JSON.stringify(Object.assign({type:'action',action},extra||{}))); }
+function cardEl(c,clickable,small,playable){
+  const d=document.createElement('div');d.className='pc'+(small?' small':'');
+  if(c.hidden){d.classList.add('back');d.textContent='🂠';return d;}
+  const suit=['♦','♣','♥','♠'][c.s];
+  d.textContent=suit+rankName(c.r);
+  if(c.s===0||c.s===2)d.classList.add('red');
+  if(selected.has(c.id))d.classList.add('sel');
+  if(playable)d.classList.add('playable');
+  if(clickable)d.onclick=()=>onCardClick(c);
+  return d;
+}
+function onCardClick(c){
+  const g=state&&state.game;
+  if(g&&(g.type==='thirteen'||g.type==='sic')&&g.phase==='arranging'){
+    if(selected.has(c.id)){selected.delete(c.id);}
+    else if(selected.size===1){const other=[...selected][0];selected.clear();act('swap',{cardIds:[other,c.id]});return;}
+    else selected.add(c.id);
+    render();return;
+  }
+  if(g&&g.type==='seven'){selected.clear();selected.add(c.id);render();return;}
+  selected.has(c.id)?selected.delete(c.id):selected.add(c.id);
+  render();
+}
+function handRow(el,cards,clickable,small,playableIds){
+  el.innerHTML='';el.className='hand';
+  (cards||[]).forEach(c=>el.appendChild(cardEl(c,clickable,small,playableIds&&playableIds.includes(c.id))));
+}
+function render(){
+  if(!state)return;
+  $('roomCode').textContent=state.code;
+  renderGames($('roomGames'),k=>{selected.clear();ws.send(JSON.stringify({type:'setGame',gameType:k}));},state.gameType);
+  const g=state.game;
+  $('players').innerHTML=state.players.map(p=>
+    '<div class="player '+(g&&g.turn===p.id?'turn':'')+'"><span>'+esc(p.name)+(p.id===state.hostId?'（房主）':'')+(p.id===myId?'（我）':'')+(g&&g.bankerId===p.id?'（莊）':'')+(p.connected?'':'・離線')+'</span><span>💰'+p.chips+'</span></div>').join('');
+  $('log').innerHTML=state.log.map(x=>'• '+esc(x)).join('<br>');
+  if(!g){$('table').style.display='none';return;}
+  $('table').style.display='block';
+  $('message').textContent=g.message+(g.pot?'｜底池 '+g.pot:'');
+  $('community').innerHTML=g.community&&g.community.length?'<div>公共牌</div>':'';
+  if(g.community&&g.community.length){const r=document.createElement('div');handRow(r,g.community,false);$('community').appendChild(r);}
+  $('dealer').innerHTML=g.dealer?'<div>莊家</div>':'';
+  if(g.dealer){const r=document.createElement('div');handRow(r,g.dealer,false);$('dealer').appendChild(r);}
+
+  // 排7 桌面序列
+  const extra=$('extra');extra.innerHTML='';
+  if(g.type==='seven'&&g.board){
+    const suits=['♦','♣','♥','♠'];
+    const div=document.createElement('div');div.className='board';
+    div.innerHTML='<b>桌面序列</b><br>'+g.board.map((b,s)=>
+      suits[s]+' '+(b?rankName(b.low)+' ～ '+rankName(b.high):'（未開，等7）')).join('<br>');
+    extra.appendChild(div);
+  }
+
+  // 其他玩家
+  $('others').innerHTML='';
+  state.players.filter(p=>p.id!==myId).forEach(p=>{
+    const div=document.createElement('div');
+    let info=p.name+'（'+(g.counts[p.id]||0)+'張';
+    if(g.folded&&g.folded[p.id])info+='・已棄牌';
+    if(g.bets&&g.bets[p.id])info+='・下注'+g.bets[p.id];
+    if(g.type==='seven')info+='・蓋'+((g.covered||{})[p.id]||0)+'張';
+    if(g.ready&&g.ready[p.id])info+='・已確認';
+    info+='）';
+    div.innerHTML='<div>'+esc(info)+'</div>';
+    const rows=g.arrangements&&g.arrangements[p.id];
+    if(rows&&g.phase==='done'){
+      rows.forEach(row=>{const r=document.createElement('div');handRow(r,row,false,true);div.appendChild(r);});
+    }else{
+      const r=document.createElement('div');handRow(r,g.hands[p.id],false,true);div.appendChild(r);
+    }
+    $('others').appendChild(div);
+  });
+
+  // 我的手牌／理牌區
+  const myRows=g.arrangements&&g.arrangements[myId];
+  if((g.type==='thirteen'||g.type==='sic')&&myRows){
+    $('myHandLabel').textContent=g.type==='thirteen'?'我的理牌（點兩張牌互換）':'我的分墩（點兩張牌互換）';
+    const labels=g.type==='thirteen'?['前墩（3張）','中墩（5張）','後墩（5張）']:['前墩（2張）','後墩（2張）'];
+    const wrap=$('myHand');wrap.innerHTML='';wrap.className='';
+    myRows.forEach((row,i)=>{
+      const lab=document.createElement('div');lab.className='rowlabel';lab.textContent=labels[i];wrap.appendChild(lab);
+      const r=document.createElement('div');handRow(r,row,g.phase==='arranging'&&!(g.ready&&g.ready[myId]));wrap.appendChild(r);
+    });
+  }else{
+    $('myHandLabel').textContent='我的手牌'+(g.type==='big2'?'（點選要出的牌）':g.type==='seven'?'（點選一張，綠框可出）':g.type==='showhand'?'（第一張是暗牌）':'');
+    handRow($('myHand'),g.hands[myId],g.type==='big2'||g.type==='seven',false,g.playable);
+  }
+
+  // 動作按鈕
+  const A=$('actions');A.innerHTML='';
+  const myTurn=g.turn===myId&&g.phase==='playing';
+  const mk=(label,fn,sec)=>{const b=document.createElement('button');b.textContent=label;if(sec)b.className='sec';b.disabled=!myTurn;b.onclick=fn;A.appendChild(b);};
+  const mkFree=(label,fn,sec,disabled)=>{const b=document.createElement('button');b.textContent=label;if(sec)b.className='sec';b.disabled=!!disabled;b.onclick=fn;A.appendChild(b);};
+  if(g.type==='blackjack'||g.type==='tenhalf'){mk('要牌',()=>act('hit'));mk('停牌',()=>act('stand'),1);}
+  if(g.type==='big2'){
+    if(g.lastPlay){const d=document.createElement('div');d.innerHTML='上家出牌：';const r=document.createElement('div');handRow(r,g.lastPlay,false);d.appendChild(r);A.appendChild(d);}
+    mk('出牌',()=>{act('play',{cardIds:[...selected]});selected.clear();});
+    mk('Pass',()=>act('pass'),1);
+  }
+  if(g.type==='seven'){
+    mk('出牌',()=>{act('play',{cardIds:[...selected]});selected.clear();});
+    mk('蓋牌（無牌可出時）',()=>{act('cover',{cardIds:[...selected]});selected.clear();},1);
+  }
+  if(g.type==='thirteen'||g.type==='sic'){
+    const doneReady=g.ready&&g.ready[myId];
+    mkFree('自動理牌',()=>{selected.clear();act('autoArrange');},1,doneReady||g.phase!=='arranging');
+    mkFree(doneReady?'已確認，等待其他人':'確認理牌・開牌',()=>{selected.clear();act('confirm');},0,doneReady||g.phase!=='arranging');
+  }
+  if(g.type==='niuniu'){
+    const doneReady=g.ready&&g.ready[myId];
+    mkFree(doneReady?'已開牌，等待其他人':'開牌',()=>act('confirm'),0,doneReady||g.phase!=='playing');
+  }
+  if(g.type==='texas'||g.type==='showhand'){
+    const toCall=(g.currentBet||0)-((g.bets||{})[myId]||0);
+    mk(toCall>0?'跟注 '+toCall:'過牌',()=>act(toCall>0?'call':'check'));
+    mk('加注 +100',()=>act('raise',{amount:100}));
+    if(g.type==='showhand')mk('梭哈（全下）',()=>act('allin'));
+    mk('棄牌',()=>act('fold'),1);
+  }
+  if(g.phase==='done'){
+    const d=document.createElement('div');d.className='msg';d.textContent='本局結束，房主可按「開始遊戲」再來一局';A.appendChild(d);
+  }else if(!myTurn&&g.type!=='thirteen'&&g.type!=='sic'&&g.type!=='niuniu'){
+    const d=document.createElement('div');d.textContent='等待其他玩家…';A.appendChild(d);
+  }
+
+  // 結算明細
+  const R=$('results');R.innerHTML='';
+  if(g.phase==='done'&&g.results){
+    const div=document.createElement('div');div.className='result';
+    div.innerHTML='<b>結算</b><br>'+state.players.map(p=>{
+      const r=g.results[p.id];if(!r)return esc(p.name)+'：—';
+      let line=esc(p.name)+'：';
+      if(r.label)line+=esc(r.label)+' ';
+      if(r.value!==undefined)line+=r.value+'點 ';
+      if(r.points!==undefined)line+=(r.points>=0?'+':'')+r.points+'分 ';
+      if(r.payout!==undefined)line+=(r.payout>=0?'贏 ':'輸 ')+Math.abs(r.payout)+' 籌碼';
+      return line;
+    }).join('<br>');
+    R.appendChild(div);
+  }
+}
+</script>
+</body></html>
